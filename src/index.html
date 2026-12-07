@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Christmas by the Fire</title>
+<meta name="claude:search" content="A cozy 3D Christmas cabin scene built in the browser: a crackling stone fireplace, a glowing decorated tree, a window onto snow-covered pines with snow falling, and a TV over the mantel counting down to Christmas. Soft public-domain carols and fire crackle play in the background, like a relaxing Christmas ambience video or yule log.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Josefin+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+/*
+  VOICE   hushed, warm, unhurried: the room is the whole experience.
+  IDEA    a Christmas-eve ambience video you can step into.
+  PICTURE the full-screen 3D cabin; UI is a quiet glass strip that fades away.
+  COLOUR  firelight amber on near-black, cranberry accent, snow-blue cool.
+  TYPE    Great Vibes for the greeting, Josefin Sans for everything else.
+*/
+:root{color-scheme:dark;--ink:#f6ead6;--dim:rgba(246,234,214,.66);--glass:rgba(18,10,8,.52);--line:rgba(246,220,170,.18);--amber:#f0b25a;--cran:#a3202c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+body{color:var(--ink);font:16px/1.5 "Josefin Sans","Avenir Next",Futura,"Trebuchet MS",sans-serif;-webkit-font-smoothing:antialiased}
+#scene{position:fixed;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 2.4s ease}
+body.ready #scene{opacity:1}
+body.idle,body.idle *{cursor:none}
+
+#loader{position:fixed;inset:0;display:grid;place-items:center;background:#060403;transition:opacity 1.2s ease,visibility 1.2s;z-index:5}
+body.ready #loader{opacity:0;visibility:hidden}
+.load-inner{width:min(320px,80vw);text-align:center}
+.load-inner p{margin:0 0 14px;color:var(--dim);font-weight:300;letter-spacing:.02em}
+.track-bar{height:2px;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden}
+#load-bar{height:100%;width:0;background:linear-gradient(90deg,#b8642a,var(--amber));transition:width .5s ease}
+
+#intro{position:fixed;inset:0;display:grid;place-items:center;z-index:4;padding:24px;
+  background:radial-gradient(ellipse at 50% 50%,rgba(6,3,2,.72) 0%,rgba(6,3,2,.5) 45%,rgba(0,0,0,.6) 100%);transition:opacity 1.6s ease,visibility 1.6s}
+body:not(.ready) #intro{opacity:0}
+body.started #intro{opacity:0;visibility:hidden}
+.card{text-align:center;max-width:560px}
+.card h1{font:400 clamp(52px,9vw,96px)/1.05 "Great Vibes","Snell Roundhand",cursive;margin:0 0 10px;color:#f7e3b5;
+  text-shadow:0 0 30px rgba(255,170,80,.45),0 2px 12px rgba(0,0,0,.6);text-wrap:balance}
+.card p{margin:0 auto 26px;max-width:46ch;color:rgba(246,234,214,.82);font-weight:300;font-size:17px;text-shadow:0 1px 8px rgba(0,0,0,.8);text-wrap:balance}
+#start{font:600 16px/1 "Josefin Sans",sans-serif;letter-spacing:.04em;color:#2a1306;background:linear-gradient(180deg,#f7cd84,#e09a45);
+  border:0;border-radius:999px;padding:16px 34px 14px;min-height:48px;cursor:pointer;box-shadow:0 8px 30px rgba(240,150,60,.35),inset 0 1px 0 rgba(255,255,255,.5);
+  transition:transform .2s ease,box-shadow .2s ease}
+#start:hover{transform:translateY(-1px);box-shadow:0 10px 36px rgba(240,150,60,.5),inset 0 1px 0 rgba(255,255,255,.5)}
+#start:focus-visible,.btn:focus-visible,#vol:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.hint{display:block;margin-top:16px;font-size:13px;color:rgba(246,234,214,.5)}
+@media (hover:none) and (pointer:coarse){.hint .keys{display:none}}
+
+#bar{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translate(-50%,0);z-index:3;
+  display:flex;align-items:center;gap:6px;padding:8px 10px;border-radius:999px;background:var(--glass);border:1px solid var(--line);
+  backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 10px 40px rgba(0,0,0,.45);
+  max-width:calc(100vw - 24px);opacity:0;visibility:hidden;transition:opacity .9s ease,transform .9s ease,visibility .9s}
+body.started #bar{opacity:1;visibility:visible}
+body.idle #bar{opacity:0;transform:translate(-50%,12px);visibility:hidden}
+.btn{appearance:none;border:0;background:transparent;color:var(--ink);width:44px;height:44px;border-radius:999px;display:grid;place-items:center;cursor:pointer;flex:none;transition:background .2s}
+.btn:hover{background:rgba(255,255,255,.08)}
+.btn svg{width:20px;height:20px;fill:currentColor}
+#play{background:rgba(240,178,90,.16)}
+#play .i-pause{display:none}
+body.playing #play .i-pause{display:block}
+body.playing #play .i-play{display:none}
+.now{display:flex;flex-direction:column;justify-content:center;min-width:0;width:230px;padding:0 10px;line-height:1.2}
+#track-title{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#track-credit{font-size:13px;color:var(--dim);font-weight:300;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sep{width:1px;height:26px;background:var(--line);flex:none;margin:0 4px}
+.vol{display:flex;align-items:center;gap:4px;flex:none}
+#vol{-webkit-appearance:none;appearance:none;width:90px;height:4px;border-radius:4px;background:rgba(255,255,255,.18);outline:none;cursor:pointer}
+#vol::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--amber);border:0;box-shadow:0 0 10px rgba(240,178,90,.6)}
+#vol::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--amber);border:0}
+.btn[aria-pressed="false"]{opacity:.45}
+.tip{position:relative}
+.tip span{position:absolute;bottom:54px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px;padding:6px 10px;border-radius:8px;
+  background:rgba(10,6,4,.85);border:1px solid var(--line);color:var(--ink);opacity:0;pointer-events:none;transition:opacity .2s}
+.tip:hover span,.tip:focus-visible span{opacity:1}
+#view-name{font-weight:400}
+
+@media (max-width:760px){
+  .now{width:150px}
+  .vol,.sep.s2{display:none}
+}
+@media (max-width:520px){
+  #bar{border-radius:22px;flex-wrap:wrap;justify-content:center;gap:2px;padding:8px;width:calc(100vw - 20px)}
+  .now{order:-1;width:100%;text-align:center;padding:4px 8px 6px}
+  .sep{display:none}
+}
+@media (prefers-reduced-motion:reduce){#scene,#intro,#bar,#loader{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="A cozy log cabin on Christmas Eve: a fire crackles in a stone fireplace under a TV counting down to Christmas, a decorated tree glows to the left, and snow falls on pine trees outside the window."></canvas>
+
+<div id="loader" role="status">
+  <div class="load-inner">
+    <p id="load-msg">Gathering firewood…</p>
+    <div class="track-bar"><div id="load-bar"></div></div>
+  </div>
+</div>
+
+<div id="intro">
+  <div class="card">
+    <h1>Christmas by the Fire</h1>
+    <p>A snowed-in cabin on a quiet winter night. Soft carols, a crackling fire, and a little countdown to Christmas morning.</p>
+    <button id="start" type="button">Come inside</button>
+    <span class="hint">Turn your sound on<span class="keys"> · Space plays or pauses · V changes the view</span></span>
+  </div>
+</div>
+
+<div id="bar" role="toolbar" aria-label="Scene controls">
+  <button class="btn" id="prev" type="button" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg></button>
+  <button class="btn" id="play" type="button" aria-label="Pause music">
+    <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+    <svg class="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+  </button>
+  <button class="btn" id="next" type="button" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg></button>
+  <div class="now" aria-live="polite"><span id="track-title">Silent Night</span><span id="track-credit">Franz Xaver Gruber, 1818 · public domain</span></div>
+  <div class="sep s2"></div>
+  <label class="vol" title="Music volume"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 010 7l-1.4-1.4a3 3 0 000-4.2z"/></svg>
+    <input id="vol" type="range" min="0" max="1.2" step="0.01" value="0.8" aria-label="Music volume"></label>
+  <div class="sep"></div>
+  <button class="btn tip" id="fire" type="button" aria-pressed="true" aria-label="Fire and wind sounds"><svg viewBox="0 0 24 24"><path d="M12 2c1 3.5 5 5.8 5 10.5A5 5 0 017 12.5c0-2 .9-3.3 2-4.3-.2 1.6.4 2.9 1.6 3.4C10.4 8 11 4.6 12 2zm.4 11.2c-1.4.9-2.4 2-2.4 3.3a2 2 0 004 0c0-1.2-.6-2.2-1.6-3.3z"/></svg><span>Fire crackle</span></button>
+  <button class="btn tip" id="lights" type="button" aria-pressed="false" aria-label="Switch tree lights between warm and colour"><svg viewBox="0 0 24 24"><path d="M12 2l3 6H9zM8 9h8l2.5 5h-13zM5 15h14l2.5 5h-19zM11 21h2v2h-2z"/></svg><span id="lights-label">Warm lights</span></button>
+  <button class="btn tip" id="snow" type="button" aria-label="Change how hard it is snowing"><svg viewBox="0 0 24 24"><path d="M11 2h2v4.2l2.6-1.5 1 1.7L13 8.5V11h2.5l2.1-3.6 1.7 1-1.5 2.6H22v2h-4.2l1.5 2.6-1.7 1-2.1-3.6H13v2.5l3.6 2.1-1 1.7-2.6-1.5V22h-2v-4.2l-2.6 1.5-1-1.7 3.6-2.1V13H8.5l-2.1 3.6-1.7-1L6.2 13H2v-2h4.2L4.7 8.4l1.7-1L8.5 11H11V8.5L7.4 6.4l1-1.7L11 6.2z"/></svg><span id="snow-label">Heavy snow</span></button>
+  <button class="btn tip" id="view" type="button" aria-label="Change the camera view"><svg viewBox="0 0 24 24"><path d="M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7zm0 3a4 4 0 100 8 4 4 0 000-8zm0 2a2 2 0 110 4 2 2 0 010-4z"/></svg><span>View: <b id="view-name">Fireside</b></span></button>
+  <button class="btn tip" id="full" type="button" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></svg><span>Full screen</span></button>
+</div>
+<!--BUNDLE-->
+</body>
+</html>
