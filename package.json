@@ -1,0 +1,25 @@
+{
+  "name": "christmas-by-the-fire",
+  "version": "1.0.0",
+  "description": "A cozy procedural 3D Christmas cabin scene with live-synthesised carols",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zdawg12349-cell/3dscene.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/zdawg12349-cell/3dscene/issues"
+  },
+  "homepage": "https://github.com/zdawg12349-cell/3dscene#readme",
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "three": "^0.170.0"
+  },
+  "type": "module",
+  "private": true
+}
