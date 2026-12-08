@@ -403,8 +403,6 @@ export function buildFireplace(ctx) {
     const k = 0.78 + slow * 0.22 + mid * 0.16 + fast * 0.08;
     fireLevel = k;
     fireLight.intensity = 15 * k;
-    fireLight.position.x = (mid - 0.5) * 0.08;
-    fireLight.position.y = 0.6 + (fast - 0.5) * 0.04;
     innerLight.intensity = 1.1 * k;
     brickMat.color.setRGB(0.9 * k, 0.4 * k, 0.17 * k);
     ashMat.color.setRGB(0.32 * k, 0.17 * k, 0.1 * k);

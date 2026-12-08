@@ -81,7 +81,10 @@ async function loadFonts() {
 async function init() {
   const canvas = $('scene');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-  let pixelRatio = Math.min(window.devicePixelRatio || 1, 1.75);
+  // Start a little under the screen's full density (MSAA keeps edges smooth)
+  // and only ever step down from there if the machine is struggling.
+  const MAX_RATIO = Math.min(window.devicePixelRatio || 1, 1.5);
+  let pixelRatio = MAX_RATIO;
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -89,6 +92,10 @@ async function init() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Nothing that casts a shadow ever moves, so the shadow maps are drawn once
+  // (a few times at start-up) instead of re-rendering the room 7 extra times
+  // every frame for the fire's cube shadow and the moon.
+  renderer.shadowMap.autoUpdate = false;
   TX.setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 
   const scene = new THREE.Scene();
@@ -266,7 +273,24 @@ async function init() {
   // ------------------------------------------------------------ loop
   const clock = new THREE.Clock();
   let t = 0;
-  let frameTimes = [], lastAdjust = 0;
+  let frameTimes = [], lastAdjust = 0, shadowFrames = 3;
+  // Quality steps, gentlest first. Halving MSAA is almost invisible, so it
+  // goes before any drop in resolution; a steady 30 fps is the last resort
+  // (it feels smoother than an uneven 40).
+  const steps = [
+    { ratio: MAX_RATIO, samples: 4 }, { ratio: MAX_RATIO, samples: 2 },
+    { ratio: Math.min(MAX_RATIO, 1.25), samples: 2 }, { ratio: Math.min(MAX_RATIO, 1), samples: 2 },
+    { ratio: Math.min(MAX_RATIO, 0.85), samples: 2 }, { ratio: Math.min(MAX_RATIO, 0.85), samples: 2, cap: true },
+  ].filter((q, i, a) => i === 0 || q.ratio !== a[i - 1].ratio || q.samples !== a[i - 1].samples || q.cap !== a[i - 1].cap);
+  let step = 0, pendingStep = -1, capFps = false, lastRender = 0;
+  const applyStep = (q) => {
+    if (q.samples !== rt.samples) {
+      for (const target of [composer.renderTarget1, composer.renderTarget2]) { target.samples = q.samples; target.dispose(); }
+    }
+    pixelRatio = q.ratio;
+    capFps = !!q.cap;
+    resize();
+  };
   const baseLook = new THREE.Vector3(), basePos = new THREE.Vector3();
   const updateCamera = (dt) => {
     if (tween) {
@@ -289,9 +313,16 @@ async function init() {
     pointScale.value = (window.innerHeight * pixelRatio) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
   };
 
-  const frame = () => {
-    const dt = Math.min(0.1, clock.getDelta());
+  const frame = (now = 0) => {
+    requestAnimationFrame(frame);
+    if (capFps && now - lastRender < 1000 / 30 - 4) return;
+    lastRender = now;
+    const raw = clock.getDelta(), dt = Math.min(0.1, raw);
     t += dt;
+    // A quality change resizes the canvas, which clears it: do it right
+    // before drawing so a black frame never reaches the screen.
+    if (pendingStep >= 0) { applyStep(steps[pendingStep]); pendingStep = -1; }
+    if (shadowFrames > 0) { renderer.shadowMap.needsUpdate = true; shadowFrames--; }
     updateCamera(dt);
     fire.update(t, dt);
     room.update(t, dt);
@@ -300,15 +331,17 @@ async function init() {
     tv.update(t, dt);
     grade.uniforms.uTime.value = t;
     composer.render(dt);
-    // Keep it smooth on slower machines by lowering the render resolution.
-    frameTimes.push(dt);
-    if (frameTimes.length > 90) frameTimes.shift();
-    if (t - lastAdjust > 4 && frameTimes.length >= 90) {
-      const avg = frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length;
-      if (avg > 1 / 28 && pixelRatio > 0.6) { pixelRatio = Math.max(0.6, pixelRatio - 0.25); resize(); lastAdjust = t; frameTimes = []; }
-      else if (avg < 1 / 55 && pixelRatio < Math.min(window.devicePixelRatio || 1, 1.75) - 0.01) { pixelRatio = Math.min(Math.min(window.devicePixelRatio || 1, 1.75), pixelRatio + 0.25); resize(); lastAdjust = t; frameTimes = []; }
+    // Keep it smooth on slower machines. Quality only steps down (never back
+    // up), so it settles instead of flipping back and forth.
+    if (!document.hidden && raw < 0.5) frameTimes.push(raw); // skip gaps from tab switches
+    if (frameTimes.length > 60) frameTimes.shift();
+    if (t - lastAdjust > 2.5 && frameTimes.length >= 60 && step < steps.length - 1) {
+      const sorted = [...frameTimes].sort((a, b) => a - b);
+      if (sorted[sorted.length >> 1] > 1 / 45) {
+        pendingStep = ++step;
+        lastAdjust = t; frameTimes = [];
+      }
     }
-    requestAnimationFrame(frame);
   };
   setStatus('Lighting the fire…', 100);
   frame();
